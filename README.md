@@ -5,14 +5,15 @@ Multiplayer over WebSocket (LAN host or dedicated server), server-authoritative.
 
 ## Features
 
-- Endless 4-lane race road, no traffic
+- Third-person view behind your bike
+- SOLO: 3D car traffic (both directions) with headlight flash and horn. HOST / JOIN: empty road for up to 4 riders
 - Choose one of 4 bikes before HOST / JOIN; other players see your choice
 - First-person handlebar / mirror / dashboard camera
 - Touch controls for Android
 - LAN multiplayer: 1 host + up to 3 clients (HOST / JOIN buttons)
 - Online dedicated server: run the project with `-- --server`, join with `wss://...`
 - Client-side prediction + server reconciliation
-- Score and distance
+- Score, distance, crash and respawn (SOLO)
 
 ## Requirements
 

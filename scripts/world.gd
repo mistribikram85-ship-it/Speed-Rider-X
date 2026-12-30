@@ -2,12 +2,17 @@ extends Node3D
 
 const Player := preload("res://scripts/player.gd")
 const Bikes := preload("res://scripts/bikes.gd")
+const Car := preload("res://scripts/car.gd")
+const Mountain := preload("res://scripts/mountain.gd")
+const FIRST_MOUNTAIN := 500.0   # metres from the start
+const CYCLE := 800.0            # one mountain + tunnel every this many metres
 const LANES := [1.75, -1.75, 5.25, -5.25]
 
 var players: MultiplayerSpawner
 var _holders := {}
 var _scenery: Array = []
-var _sky: MeshInstance3D
+var _mountains: Array = []
+var _cars: Node3D   # solo traffic, never used in multiplayer
 var _my_bike := 0
 var _menu_bg: CanvasLayer
 var _picker: Control
@@ -29,31 +34,11 @@ func _box(parent: Node, size: Vector3, pos: Vector3, color: Color) -> MeshInstan
 	parent.add_child(m)
 	return m
 
-func _tree(pos: Vector3) -> Node3D:
-	var tree := Node3D.new()
-	tree.position = pos
-	add_child(tree)
-	var h := randf_range(5, 10)
-	_box(tree, Vector3(0.5, 2, 0.5), Vector3(0, 1, 0), Color(0.3, 0.18, 0.1))
-	for k in 4:
-		var w := 3.2 - k * 0.7
-		_box(tree, Vector3(w, h / 4.0, w), Vector3(0, 2 + k * h / 4.0, 0), Color(0.08, 0.25, 0.14))
-	return tree
-
-# Sunset picture far ahead; it moves with the player so it never gets closer
-func _make_sky() -> MeshInstance3D:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(700, 700.0 * 300 / 1408)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = preload("res://assets/sky.jpg")
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.disable_fog = true
-	quad.material = mat
-	var m := MeshInstance3D.new()
-	m.mesh = quad
-	m.position = Vector3(0, quad.size.y / 2.0 - 12, -250)
-	add_child(m)
-	return m
+# Positions depend only on the distance, so every rider sees the same mountains
+func _place_mountains(z: float) -> void:
+	var k := maxi(0, int(ceil((-z - FIRST_MOUNTAIN - Mountain.LENGTH - 10.0) / CYCLE)))
+	for i in _mountains.size():
+		_mountains[i].position.z = -FIRST_MOUNTAIN - (k + i) * CYCLE
 
 func _make_spawner(title: String, fn: Callable) -> MultiplayerSpawner:
 	var holder := Node3D.new()
@@ -83,12 +68,26 @@ func _ready() -> void:
 		p.position = Vector3(data[3], 0, data[1])
 		return p)
 
+	_cars = Node3D.new()
+	add_child(_cars)
+
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.44, 0.46, 0.53)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.16, 0.34, 0.66)
+	sky_mat.sky_horizon_color = Color(1.0, 0.55, 0.25)
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_horizon_color = Color(0.55, 0.42, 0.4)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.7, 0.75)
+	env.ambient_light_energy = 0.9
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.55, 0.42, 0.4)
-	env.fog_density = 0.004
+	env.fog_density = 0.0025
+	env.fog_sky_affect = 0.0
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -98,7 +97,14 @@ func _ready() -> void:
 	add_child(sun)
 
 	_box(self, Vector3(300, 0.1, 100000), Vector3(0, -0.2, -49000), Color(0.25, 0.45, 0.2))
-	_box(self, Vector3(15, 0.1, 100000), Vector3(0, -0.1, -49000), Color(0.18, 0.18, 0.2))
+	var road := _box(self, Vector3(15, 0.1, 100000), Vector3(0, -0.1, -49000), Color(0.18, 0.18, 0.2))
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_texture = preload("res://assets/asphalt.png")
+	asphalt.uv1_triplanar = true
+	asphalt.uv1_world_triplanar = true
+	asphalt.uv1_scale = Vector3(0.25, 0.25, 0.25)
+	asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	road.material_override = asphalt
 
 	for i in 25:
 		for lx in [-3.5, 0.0, 3.5]:
@@ -107,10 +113,12 @@ func _ready() -> void:
 			var kerb := Color(0.8, 0.05, 0.05) if i % 2 == 0 else Color.WHITE
 			_scenery.append(_box(self, Vector3(0.5, 0.06, 10), Vector3(side * 7.75, -0.03, -i * 10), kerb))
 			_scenery.append(_box(self, Vector3(0.4, 1.0, 9.8), Vector3(side * 9.5, 0.4, -i * 10), Color(0.6, 0.6, 0.62)))
-			for row in [12.0, 17.0]:
-				_scenery.append(_tree(Vector3(side * (row + randf_range(-1, 1)), 0, -i * 10 - randf_range(0, 6))))
 
-	_sky = _make_sky()
+	for i in 2:
+		var m := Mountain.new()
+		add_child(m)
+		_mountains.append(m)
+	_place_mountains(0.0)
 
 	_menu_bg = CanvasLayer.new()
 	_menu_bg.layer = -1
@@ -138,18 +146,21 @@ func _ready() -> void:
 	var ip := LineEdit.new()
 	ip.placeholder_text = "Host IP or wss:// URL"
 	ip.text = Net.SERVER_URL
+	var solo := Button.new()
+	solo.text = "SOLO (with traffic)"
 	var h := Button.new()
 	h.text = "HOST"
 	var j := Button.new()
 	j.text = "JOIN"
-	for n in [info, ip, h, j]:
+	for n in [info, solo, ip, h, j]:
 		box.add_child(n)
+	solo.pressed.connect(_start_solo)
 	h.pressed.connect(func(): Net.host())
 	j.pressed.connect(func(): _try_join(ip.text))
 	Net.status.connect(func(t):
 		info.text = t
-		var on: bool = t in ["Hosting", "Connected"]
-		for n in [ip, h, j, _picker]:
+		var on: bool = t in ["Hosting", "Connected", "Solo"]
+		for n in [solo, ip, h, j, _picker]:
 			n.visible = not on
 		_menu_bg.visible = not on)
 
@@ -177,6 +188,16 @@ func _ready() -> void:
 	if "--server" in OS.get_cmdline_user_args():
 		Engine.max_fps = 60
 		Net.host(true)
+
+# No network: this device is its own server
+func _start_solo() -> void:
+	for i in 12:
+		var c := Car.new()
+		c.car_id = i
+		_cars.add_child(c)
+		c.place(Car.LANES[(i * 3) % 4], -35 - i * 20)
+	_spawn_player(multiplayer.get_unique_id(), _my_bike)
+	Net.status.emit("Solo")
 
 func _spawn_player(id: int, bike: int) -> void:
 	if _spawned.has(id):
@@ -252,4 +273,4 @@ func _process(_dt: float) -> void:
 	var z: float = local_p.position.z
 	for s in _scenery:
 		s.position.z = wrapf(s.position.z, z - 230.0, z + 20.0)
-	_sky.position.z = z - 250.0
+	_place_mountains(z)

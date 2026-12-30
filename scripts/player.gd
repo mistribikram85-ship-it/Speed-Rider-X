@@ -1,7 +1,7 @@
 extends Node3D
 
 const Bikes := preload("res://scripts/bikes.gd")
-const BIKE_WIDTH := 2.6      # metres
+const BIKE_HEIGHT := 1.9     # metres
 
 const SYNC_INTERVAL := 0.05   # server -> clients, 20Hz
 const SEND_INTERVAL := 0.05   # client -> server, 20Hz (3x less traffic than per-frame)
@@ -11,6 +11,8 @@ const RESEND := 6             # inputs repeated per packet (covers one lost pack
 
 var owner_id := 1
 var bike := 0
+var _model: MeshInstance3D
+var _engine: AudioStreamPlayer   # own bike only
 var speed := 0.0
 var dead := false
 var score := 0.0
@@ -51,30 +53,24 @@ func _box(parent: Node, size: Vector3, pos: Vector3, color: Color) -> MeshInstan
 
 func _ready() -> void:
 	add_to_group("players")
-	var info: Dictionary = Bikes.LIST[bike]
-	var tex: Texture2D = info.tex
-	var body := Sprite3D.new()
-	body.texture = tex
-	body.pixel_size = BIKE_WIDTH / tex.get_width()
-	body.position.y = tex.get_height() * body.pixel_size / 2.0
-	body.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	body.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	add_child(body)
+	_model = Bikes.rear_sprite(bike, BIKE_HEIGHT)
+	add_child(_model)
 	if owner_id == multiplayer.get_unique_id():
-		body.hide()
 		var cam := Camera3D.new()
-		cam.fov = 75
-		cam.position.y = 1.7
+		cam.fov = 70
+		cam.position = Vector3(0, 2.7, 4.2)   # behind and above the bike
+		cam.rotation_degrees.x = -12
 		add_child(cam)
 		cam.make_current()
 
-		var rig := Node3D.new()
-		cam.add_child(rig)
-		_box(rig, Vector3(1.3, 0.07, 0.07), Vector3(0, -0.5, -1.1), Color(0.1, 0.1, 0.1))
-		_box(rig, Vector3(0.5, 0.25, 0.3), Vector3(0, -0.62, -1.15), info.color)
-		for s in [-1, 1]:
-			_box(rig, Vector3(0.18, 0.14, 0.22), Vector3(s * 0.55, -0.48, -1.05), Color(0.05, 0.05, 0.05))
-			_box(rig, Vector3(0.24, 0.12, 0.03), Vector3(s * 0.6, -0.28, -1.2), Color(0.7, 0.8, 0.9))
+		var sound: AudioStreamWAV = preload("res://assets/engine.wav").duplicate()
+		sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		sound.loop_end = int(sound.get_length() * sound.mix_rate)
+		_engine = AudioStreamPlayer.new()
+		_engine.stream = sound
+		_engine.volume_db = -8.0
+		add_child(_engine)
+		_engine.play()
 
 		_setup_hud()
 		_setup_touch_controls()
@@ -87,15 +83,6 @@ func _setup_hud() -> void:
 	_hud.position = Vector2(30, 20)
 	_hud.add_theme_font_size_override("font_size", 36)
 	ui.add_child(_hud)
-
-	var pic := TextureRect.new()   # the bike you picked
-	pic.texture = Bikes.LIST[bike].tex
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.position = Vector2(30, 120)
-	pic.size = Vector2(180, 150)
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(pic)
 
 func _setup_touch_controls() -> void:
 	var ui := CanvasLayer.new()
@@ -201,6 +188,9 @@ func _apply_movement(s: float, g: float, dt: float) -> void:
 	position.z -= speed * dt
 
 func _process(dt: float) -> void:
+	Bikes.spin(_model, speed, dt)
+	if _engine:
+		_engine.pitch_scale = 0.7 + speed / 60.0 * 1.8
 	if _hud:
 		_hud.text = "SCORE %d\n%d km/h   %.2f km" % [int(score), int(speed * 3.6), maxf(0.0, -position.z) / 1000.0]
 		if dead:
