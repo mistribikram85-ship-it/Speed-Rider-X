@@ -32,4 +32,4 @@ Found a bug or have an idea? Open an Issue and tell me about it.
 License
 This project is released under the MIT License. You are free to use, change and share the code. See the LICENSE file for details.
 Contact
-Created by Bikram. GitHub:mistribikram85-ship-it
+Created by Bikram. GitHu bmistribikram85-ship-it
